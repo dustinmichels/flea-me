@@ -14,7 +14,7 @@ Worker via `@cloudflare/vite-plugin`:
 - **Photos**: Cloudflare R2 bucket `flea-me-photos`, bound as `PHOTOS`, served at `/api/photos/:key`.
 - **Map**: MapLibre GL with OpenFreeMap vector tiles (OpenStreetMap data). Address search suggests
   house numbers from local assessor data (see [Address data](#address-data)), then OpenStreetMap
-  places via Photon, with Nominatim as the fallback for "Find".
+  places via Photon. "Find" tries local data, then Nominatim, then Photon.
 - **Login**: Cloudflare Access (Zero Trust) sits in front of the site. The Worker also verifies
   the Access JWT on every `/api` request and exposes the user's email at `/api/me`.
 
@@ -99,7 +99,7 @@ After editing `wrangler.jsonc`, run `bun run types` to regenerate `worker-config
 `public/addresses/` (committed) lists every assessed address in Cambridge, Medford and Somerville
 with a point inside its parcel, one JSON file per town plus `index.json`. The browser downloads a
 town's file on the first address search that needs it: all towns, or only the town named after a
-comma ("8 Willow Ave, Somerville"). Addresses elsewhere fall back to Photon, then Nominatim. It is
+comma ("8 Willow Ave, Somerville"). Addresses elsewhere fall back to Nominatim and Photon. It is
 built from MassGIS Level 3 property tax parcels, which are not committed (`data/` is gitignored):
 
 - About the dataset: <https://www.mass.gov/info-details/massgis-data-property-tax-parcels>

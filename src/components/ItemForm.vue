@@ -85,7 +85,8 @@ async function photon(q: string, limit: number, signal?: AbortSignal): Promise<P
   return places.filter((p, i) => places.findIndex((o) => o.label === p.label) === i);
 }
 
-// Nominatim forbids autocomplete (max 1 request/second), so it is only a fallback for explicit searches.
+// Nominatim forbids autocomplete (max 1 request/second), so it only serves explicit searches. It
+// finds house numbers more reliably than Photon, so Find tries it first.
 async function nominatim(q: string): Promise<Place[]> {
   const res = await fetch(
     `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&viewbox=${FOCUS_BOX}&q=${encodeURIComponent(q)}`,
@@ -153,7 +154,7 @@ async function findAddress() {
   let local: Place[] = [];
   await searchAddresses(q, 1, (found) => (local = found)).catch(() => {});
   const hit =
-    local[0] ?? (await photon(q, 1).catch(() => []))[0] ?? (await nominatim(q).catch(() => []))[0];
+    local[0] ?? (await nominatim(q).catch(() => []))[0] ?? (await photon(q, 1).catch(() => []))[0];
   if (!hit) {
     error.value = "Address not found. Try clicking the map instead.";
     return;
