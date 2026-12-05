@@ -116,14 +116,20 @@ async function remove(item: Item) {
         <button
           type="button"
           class="group flex items-center gap-2 rounded-lg text-xl font-black tracking-tight text-stone-900 transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-orange-600 motion-safe:active:scale-90"
-          @click="filter = null; selectedId = null; mapView?.reset()"
+          @click="
+            filter = null;
+            selectedId = null;
+            mapView?.reset();
+          "
         >
           <img
             :src="`${base}logo.svg`"
             alt=""
             class="size-8 rounded-lg shadow-sm transition-transform duration-200 motion-safe:group-hover:-rotate-12 motion-safe:group-hover:scale-110 motion-safe:group-active:rotate-12"
           />
-          flea<span class="-ml-2 text-orange-600 transition-colors group-hover:text-orange-500">·me</span>
+          flea<span class="-ml-2 text-orange-600 transition-colors group-hover:text-orange-500"
+            >·me</span
+          >
         </button>
       </h1>
       <p class="hidden text-sm text-stone-500 md:block">

@@ -5,6 +5,60 @@ is (address search or a pin on the map), and browse what others are giving away 
 Other people's listings show as a ~400 m area, not the exact spot; the owner sees the exact pin.
 "Contact seller" opens an email to the poster.
 
+## Try the demo
+
+**<https://dustinmichels.github.io/flea-me/>**
+
+The demo is the same app with no backend: there is no login (you are already signed in as a test
+user) and listings and photos are stored only in your browser's local storage. Nothing you post is
+visible to anyone else, and clearing site data resets it. It is rebuilt from `main` on every push.
+
+## Deployment plan
+
+The real site runs entirely on Cloudflare's free plans, as one Cloudflare Worker on a
+`flea-me.<subdomain>.workers.dev` URL:
+
+| Piece                 | Cloudflare product             |
+| --------------------- | ------------------------------ |
+| Website (HTML/JS/CSS) | Worker static assets           |
+| API (`/api/*`)        | Worker                         |
+| Listings              | D1 (SQLite)                    |
+| Photos                | R2 object storage              |
+| Login (Google)        | Cloudflare Access (Zero Trust) |
+
+Maps, tiles and address search use free public services (OpenFreeMap, Photon, Nominatim) called
+straight from the browser, so they cost nothing on Cloudflare.
+
+### What the free tier covers
+
+Free-plan limits (from Cloudflare's pricing pages, December 2026):
+
+| Product       | Free limit                                                    | What uses it here                            |
+| ------------- | ------------------------------------------------------------- | -------------------------------------------- |
+| Workers       | 100,000 requests/day, 10 ms CPU per request                   | every `/api` call, including each photo view |
+| Static assets | unlimited, free                                               | the website itself                           |
+| D1            | 5 M rows read/day, 100 k rows written/day, 5 GB storage       | loading the map reads every listing once     |
+| R2            | 10 GB stored, 1 M writes/month, 10 M reads/month, free egress | photo uploads and views                      |
+| Access        | 50 users                                                      | everyone who signs in                        |
+
+Rough expectations for this app:
+
+- **Users: 50.** Cloudflare Access Free allows 50 people to sign in. This is the first limit you
+  will hit. Beyond that, Zero Trust is paid per user, or login would need to move off Access.
+- **Visits: thousands per day.** A visit costs about 2 Worker requests (`/api/me`, `/api/items`)
+  plus one per photo shown. Browsers cache photos for a year, so repeat visits are cheaper. With
+  around 20 photos per visit that is ~4,500 visits/day before the 100 k request cap.
+- **Listings: thousands.** Each map load reads every listing, so 1,000 listings allows ~5,000
+  map loads/day under the 5 M rows-read cap. Writes (posting/editing) are nowhere near their cap.
+- **Photos: tens of thousands.** Photos are resized in the browser to at most 1600 px (a few
+  hundred KB each), so 10 GB holds roughly 30,000.
+
+When a daily limit is exceeded, Cloudflare returns errors (429) for the rest of the day (resets
+00:00 UTC); there is no surprise bill on the Free plan. The Workers Paid plan ($5/month) raises
+every limit far beyond what this app needs, apart from the Access user cap.
+
+## Developer guide
+
 Vue frontend (`src/`) + Hono API (`worker/`) in one Vite project, deployed as a single Cloudflare
 Worker via `@cloudflare/vite-plugin`:
 
@@ -17,15 +71,17 @@ Worker via `@cloudflare/vite-plugin`:
   places via Photon. "Find" tries local data, then Nominatim, then Photon.
 - **Login**: Cloudflare Access (Zero Trust) sits in front of the site. The Worker also verifies
   the Access JWT on every `/api` request and exposes the user's email at `/api/me`.
+- **Demo**: `src/demo.ts` replaces the API with a fake one backed by `localStorage`.
+  `.github/workflows/demo.yml` builds it (`bun run build:demo`) and publishes it to GitHub Pages.
 
 Config lives in `wrangler.jsonc`.
 
-## Already done
+### Already done
 
 - D1 database `flea-me` created (id `2cbc3bda-5f3e-433e-8eee-22fe3fb2f615`) and bound as `DB`.
 - Migration `0000` applied to the remote database and the local one.
 
-## What you need to do
+### Deploying to Cloudflare
 
 1. **Create the photo bucket, migrate, deploy**
 
@@ -72,18 +128,19 @@ Config lives in `wrangler.jsonc`.
 
    Visit the URL: you should get the Access login page, then the app showing "Signed in as …".
 
-## Local development
+### Local development
 
 ```sh
 cp .dev.vars.example .dev.vars   # once; sets DEV_USER_EMAIL, which bypasses Access locally
 bun run db:migrate:local         # once, and after each new migration
 bun run dev                      # one Vite server: Vue app + Worker (workerd, local D1/R2)
+bun run dev:demo                 # or: the backend-free demo, as on GitHub Pages
 ```
 
 `DEV_USER_EMAIL` must only ever be in `.dev.vars` (gitignored). If it is set in production, it
 disables login.
 
-## Changing the schema
+### Changing the schema
 
 ```sh
 # edit worker/db/schema.ts
@@ -94,7 +151,7 @@ bun run db:migrate:remote  # before or together with the deploy that needs it
 
 After editing `wrangler.jsonc`, run `bun run types` to regenerate `worker-configuration.d.ts`.
 
-## Address data
+### Address data
 
 `public/addresses/` (committed) lists every assessed address in Cambridge, Medford and Somerville
 with a point inside its parcel, one JSON file per town plus `index.json`. The browser downloads a
@@ -113,7 +170,7 @@ table inside each zip is used. After downloading a newer year (the file names co
 
 Boston is downloaded but left out of the build for now (its file is about 1.2 MB gzipped).
 
-### Massachusetts only
+#### Massachusetts only
 
 Listings outside Massachusetts are refused, by the app (map clicks and address search) and by
 the Worker. The check uses `src/massachusetts.json`, the state outline from the US Census
