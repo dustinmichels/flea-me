@@ -1,0 +1,10 @@
+{
+  "name": "flea-me",
+  "private": true,
+  "workspaces": ["web", "server"],
+  "scripts": {
+    "dev": "bun run --filter '*' dev",
+    "build": "bun run --filter web build",
+    "db:generate": "bun run --filter server db:generate"
+  }
+}
