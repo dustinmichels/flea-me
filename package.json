@@ -13,7 +13,10 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
-    "fmt": "oxfmt"
+    "fmt": "oxfmt",
+    "addresses": "duckdb < scripts/addresses.sql",
+    "test": "bun test",
+    "massachusetts": "duckdb < scripts/massachusetts.sql"
   },
   "dependencies": {
     "@lucide/vue": "^1.88.0",

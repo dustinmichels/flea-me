@@ -1,8 +1,9 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { verifyWithJwks } from "hono/jwt";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "./db";
-import { items } from "./db/schema";
+import { items, KINDS } from "./db/schema";
+import { inMassachusetts, OUTSIDE_MA } from "../src/massachusetts";
 
 type Bindings = Env & { DEV_USER_EMAIL?: string };
 
@@ -13,7 +14,8 @@ const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 // No SVG: it can carry script and is served from our own origin.
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-const app = new Hono<{ Bindings: Bindings; Variables: { email: string } }>().basePath("/api");
+type AppEnv = { Bindings: Bindings; Variables: { email: string } };
+const app = new Hono<AppEnv>().basePath("/api");
 
 // Cloudflare Access sits in front of the Worker and forwards a signed JWT; verify it so the
 // Worker can't be reached around Access (e.g. via a route Access doesn't cover).
@@ -47,6 +49,7 @@ function toPublic(row: Row, email: string) {
   return {
     id: row.id,
     name: row.name,
+    kind: row.kind,
     description: row.description,
     photoUrl: row.photoKey && `/api/photos/${row.photoKey}`,
     lat: mine ? row.lat : row.approxLat,
@@ -81,46 +84,66 @@ app.get("/items", async (c) => {
   return c.json(rows.map((row) => toPublic(row, c.get("email"))));
 });
 
-app.post("/items", async (c) => {
+// Validates the multipart body shared by create and edit; returns an error message or the fields.
+async function parseItem(c: Context<AppEnv>) {
   const body = await c.req.parseBody();
   const name = typeof body.name === "string" ? body.name.trim() : "";
   const description = typeof body.description === "string" ? body.description.trim() : "";
   const lat = num(body.lat);
   const lng = num(body.lng);
   const photo = body.photo;
+  const kind = KINDS.find((k) => k === body.kind) ?? null;
 
-  if (!name || name.length > 100)
-    return c.json({ error: "Name is required (max 100 characters)" }, 400);
-  if (description.length > 2000)
-    return c.json({ error: "Description is too long (max 2000 characters)" }, 400);
+  if (!name || name.length > 100) return "Name is required (max 100 characters)";
+  if (description.length > 2000) return "Description is too long (max 2000 characters)";
   // Written so NaN fails too.
-  if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180))
-    return c.json({ error: "A valid location is required" }, 400);
+  if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return "A valid location is required";
+  if (!inMassachusetts({ lat, lng })) return OUTSIDE_MA;
   if (photo !== undefined && (!(photo instanceof File) || !PHOTO_TYPES.includes(photo.type)))
-    return c.json({ error: "Photo must be a JPEG, PNG or WebP image" }, 400);
-  if (photo instanceof File && photo.size > MAX_PHOTO_BYTES)
-    return c.json({ error: "Photo is too large (max 5 MB)" }, 400);
+    return "Photo must be a JPEG, PNG or WebP image";
+  if (photo instanceof File && photo.size > MAX_PHOTO_BYTES) return "Photo is too large (max 5 MB)";
+  if (!kind) return "Pick a furniture type";
 
-  let photoKey = null;
+  let photoKey: string | null = null;
   if (photo instanceof File) {
     photoKey = crypto.randomUUID();
     await c.env.PHOTOS.put(photoKey, await photo.arrayBuffer(), {
       httpMetadata: { contentType: photo.type },
     });
   }
+  return { name, description, kind, lat, lng, photoKey };
+}
+
+app.post("/items", async (c) => {
+  const fields = await parseItem(c);
+  if (typeof fields === "string") return c.json({ error: fields }, 400);
   const [row] = await getDb(c.env.DB)
     .insert(items)
-    .values({
-      name,
-      description,
-      ownerEmail: c.get("email"),
-      photoKey,
-      lat,
-      lng,
-      ...fuzz(lat, lng),
-    })
+    .values({ ...fields, ownerEmail: c.get("email"), ...fuzz(fields.lat, fields.lng) })
     .returning();
   return c.json(toPublic(row, c.get("email")), 201);
+});
+
+app.patch("/items/:id", async (c) => {
+  const db = getDb(c.env.DB);
+  const where = and(eq(items.id, Number(c.req.param("id"))), eq(items.ownerEmail, c.get("email")));
+  const [old] = await db.select().from(items).where(where);
+  if (!old) return c.json({ error: "not found" }, 404);
+  const fields = await parseItem(c);
+  if (typeof fields === "string") return c.json({ error: fields }, 400);
+  // Re-fuzz only when the spot moved; a fresh offset on every save would let others average it out.
+  const moved = fields.lat !== old.lat || fields.lng !== old.lng;
+  const [row] = await db
+    .update(items)
+    .set({
+      ...fields,
+      photoKey: fields.photoKey ?? old.photoKey,
+      ...(moved ? fuzz(fields.lat, fields.lng) : {}),
+    })
+    .where(where)
+    .returning();
+  if (fields.photoKey && old.photoKey) await c.env.PHOTOS.delete(old.photoKey);
+  return c.json(toPublic(row, c.get("email")));
 });
 
 app.delete("/items/:id", async (c) => {

@@ -12,7 +12,9 @@ Worker via `@cloudflare/vite-plugin`:
 - **API**: `/api/*`, handled by the Worker in `worker/index.ts`.
 - **Database**: Cloudflare D1 (`flea-me`), accessed with Drizzle. Migrations live in `drizzle/`.
 - **Photos**: Cloudflare R2 bucket `flea-me-photos`, bound as `PHOTOS`, served at `/api/photos/:key`.
-- **Map**: MapLibre GL with OpenFreeMap vector tiles (OpenStreetMap data); address search uses OpenStreetMap Nominatim.
+- **Map**: MapLibre GL with OpenFreeMap vector tiles (OpenStreetMap data). Address search suggests
+  house numbers from local assessor data (see [Address data](#address-data)), then OpenStreetMap
+  places via Photon, with Nominatim as the fallback for "Find".
 - **Login**: Cloudflare Access (Zero Trust) sits in front of the site. The Worker also verifies
   the Access JWT on every `/api` request and exposes the user's email at `/api/me`.
 
@@ -91,3 +93,29 @@ bun run db:migrate:remote  # before or together with the deploy that needs it
 ```
 
 After editing `wrangler.jsonc`, run `bun run types` to regenerate `worker-configuration.d.ts`.
+
+## Address data
+
+`public/addresses/` (committed) lists every assessed address in Cambridge, Medford and Somerville
+with a point inside its parcel, one JSON file per town plus `index.json`. The browser downloads a
+town's file on the first address search that needs it: all towns, or only the town named after a
+comma ("8 Willow Ave, Somerville"). Addresses elsewhere fall back to Photon, then Nominatim. It is
+built from MassGIS Level 3 property tax parcels, which are not committed (`data/` is gitignored):
+
+- About the dataset: <https://www.mass.gov/info-details/massgis-data-property-tax-parcels>
+- Download by town: <https://massgis.maps.arcgis.com/apps/instant/basic/index.html?appid=bbec3e3efc7d44f08eca4120bccf8bb7>
+
+To rebuild, download each town's **shapefile** zip (e.g. `L3_SHP_M274_SOMERVILLE.zip`) into
+`data/`, then run `bun run addresses` (needs `duckdb` on your PATH). Only the `…Assess_….dbf`
+table inside each zip is used. After downloading a newer year (the file names contain it, e.g.
+`CY25_FY25`), update its `st_read` path in `scripts/addresses.sql`. To add a town, add both a
+`st_read` block and a `COPY` line for its file there.
+
+Boston is downloaded but left out of the build for now (its file is about 1.2 MB gzipped).
+
+### Massachusetts only
+
+Listings outside Massachusetts are refused, by the app (map clicks and address search) and by
+the Worker. The check uses `src/massachusetts.json`, the state outline from the US Census
+cartographic boundary file. `bun run massachusetts` rebuilds it (downloads the file; needs
+`duckdb`).

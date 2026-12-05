@@ -17,3 +17,6 @@ dist
 # wrangler local state and local-only secrets
 .wrangler/
 .dev.vars
+
+# MassGIS parcel downloads (see README "Address data")
+data/

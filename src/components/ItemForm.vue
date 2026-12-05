@@ -1,18 +1,29 @@
 <script setup lang="ts">
-import { ref } from "vue";
-import type { Item, LatLng } from "../types";
+import { ref, watch } from "vue";
+import { searchAddresses, type Place } from "../addresses";
+import { inMassachusetts, OUTSIDE_MA } from "../massachusetts";
+import KindPicker from "./KindPicker.vue";
+import type { Item, Kind, LatLng } from "../types";
 
 const MAX_PHOTO_SIDE = 1600;
 
-const props = defineProps<{ pin: LatLng | null }>();
-const emit = defineEmits<{ locate: [pos: LatLng]; created: [item: Item]; cancel: [] }>();
+const props = defineProps<{ pin: LatLng | null; item?: Item | null }>();
+const emit = defineEmits<{ locate: [pos: LatLng]; saved: [item: Item]; cancel: [] }>();
 
-const name = ref("");
-const description = ref("");
+const name = ref(props.item?.name ?? "");
+const description = ref(props.item?.description ?? "");
 const address = ref("");
 const photo = ref<File | null>(null);
+const kind = ref<Kind | null>(props.item?.kind ?? null);
 const busy = ref(false);
 const error = ref("");
+// A pin was set (e.g. by clicking the map), so an earlier out-of-state search no longer applies.
+watch(
+  () => props.pin,
+  () => {
+    if (error.value === OUTSIDE_MA) error.value = "";
+  },
+);
 
 // Re-encoding shrinks phone photos and drops their EXIF data, which often includes the GPS
 // position of the seller's home.
@@ -32,37 +43,144 @@ async function shrink(file: File): Promise<Blob> {
   );
 }
 
+type PhotonFeature = {
+  geometry: { coordinates: [number, number] };
+  properties: Partial<
+    Record<"name" | "housenumber" | "street" | "city" | "state" | "country", string>
+  >;
+};
+
+const suggestions = ref<Place[]>([]);
+const active = ref(-1);
+let timer: ReturnType<typeof setTimeout> | undefined;
+let pending: AbortController | undefined;
+
+// Results near Boston, Somerville and Medford rank first; elsewhere still matches.
+const FOCUS = "lat=42.39&lon=-71.1&zoom=14&location_bias_scale=0.1";
+const FOCUS_BOX = "-71.19,42.45,-70.99,42.23"; // Nominatim viewbox: west,north,east,south
+
+// Photon (komoot, OSM data): free, no key, and unlike Nominatim it allows search-as-you-type.
+async function photon(q: string, limit: number, signal?: AbortSignal): Promise<Place[]> {
+  const res = await fetch(
+    `https://photon.komoot.io/api/?${FOCUS}&limit=${limit}&q=${encodeURIComponent(q)}`,
+    { signal },
+  );
+  if (!res.ok) throw new Error(`Photon ${res.status}`);
+  const { features }: { features: PhotonFeature[] } = await res.json();
+  const places = features.map(({ geometry, properties: p }) => ({
+    label: [
+      ...new Set([
+        p.name,
+        [p.housenumber, p.street].filter(Boolean).join(" "),
+        p.city,
+        p.state,
+        p.country,
+      ]),
+    ]
+      .filter(Boolean)
+      .join(", "),
+    pos: { lat: geometry.coordinates[1], lng: geometry.coordinates[0] },
+  }));
+  // OSM often has several objects at one address (building, shop, station).
+  return places.filter((p, i) => places.findIndex((o) => o.label === p.label) === i);
+}
+
+// Nominatim forbids autocomplete (max 1 request/second), so it is only a fallback for explicit searches.
+async function nominatim(q: string): Promise<Place[]> {
+  const res = await fetch(
+    `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&viewbox=${FOCUS_BOX}&q=${encodeURIComponent(q)}`,
+  );
+  if (!res.ok) throw new Error(`Nominatim ${res.status}`);
+  const hits: { display_name: string; lat: string; lon: string }[] = await res.json();
+  return hits.map((h) => ({
+    label: h.display_name,
+    pos: { lat: Number(h.lat), lng: Number(h.lon) },
+  }));
+}
+
+function closeSuggestions() {
+  clearTimeout(timer);
+  pending?.abort();
+  suggestions.value = [];
+  active.value = -1;
+}
+
+function suggest() {
+  closeSuggestions();
+  const q = address.value.trim();
+  if (q.length < 3) return;
+  timer = setTimeout(() => {
+    const ctrl = (pending = new AbortController());
+    let local: Place[] = [];
+    let remote: Place[] = [];
+    const show = () => {
+      if (!ctrl.signal.aborted) suggestions.value = [...local, ...remote].slice(0, 5);
+    };
+    searchAddresses(q, 5, (found) => {
+      local = found;
+      show();
+    }).catch(() => {});
+    // Fetch extra to survive dedupe. Errors: aborted by newer typing, or Photon is down; Find
+    // still falls back to Nominatim.
+    photon(q, 8, ctrl.signal).then(
+      (found) => {
+        remote = found.filter((p) => inMassachusetts(p.pos)); // pick() would refuse the rest
+        show();
+      },
+      () => {},
+    );
+  }, 300);
+}
+
+function move(step: number) {
+  active.value = Math.max(-1, Math.min(suggestions.value.length - 1, active.value + step));
+}
+
+function pick(place: Place) {
+  closeSuggestions();
+  address.value = place.label;
+  if (!inMassachusetts(place.pos)) return void (error.value = OUTSIDE_MA);
+  emit("locate", place.pos);
+}
+
 async function findAddress() {
   error.value = "";
+  const chosen = suggestions.value[active.value];
+  if (chosen) return pick(chosen);
+  closeSuggestions();
   const q = address.value.trim();
   if (!q) return;
-  // OpenStreetMap Nominatim: free, max 1 request/second, so only on explicit search.
-  const res = await fetch(
-    `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(q)}`,
-  );
-  const [hit] = res.ok ? await res.json() : [];
+  let local: Place[] = [];
+  await searchAddresses(q, 1, (found) => (local = found)).catch(() => {});
+  const hit =
+    local[0] ?? (await photon(q, 1).catch(() => []))[0] ?? (await nominatim(q).catch(() => []))[0];
   if (!hit) {
     error.value = "Address not found. Try clicking the map instead.";
     return;
   }
-  emit("locate", { lat: Number(hit.lat), lng: Number(hit.lon) });
+  pick(hit);
 }
 
 async function submit() {
   error.value = "";
+  if (!kind.value) return void (error.value = "Pick a type, or Other.");
   if (!props.pin) return void (error.value = "Set a location: search an address or click the map.");
   busy.value = true;
   try {
     const form = new FormData();
     form.set("name", name.value);
     form.set("description", description.value);
+    form.set("kind", kind.value);
     form.set("lat", String(props.pin.lat));
     form.set("lng", String(props.pin.lng));
     if (photo.value) form.set("photo", await shrink(photo.value), "photo.jpg");
-    const res = await fetch("/api/items", { method: "POST", body: form });
+    const res = await fetch(props.item ? `/api/items/${props.item.id}` : "/api/items", {
+      method: props.item ? "PATCH" : "POST",
+      body: form,
+    });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error ?? "Upload failed");
-    emit("created", body);
+    emit("saved", body);
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
   } finally {
@@ -74,8 +192,16 @@ async function submit() {
 <template>
   <form class="flex flex-col gap-5" @submit.prevent="submit">
     <div>
-      <h2 class="text-2xl font-bold tracking-tight text-stone-900">Post furniture</h2>
-      <p class="mt-1 text-sm text-stone-500">Give something a second home.</p>
+      <h2 class="text-2xl font-bold tracking-tight text-stone-900">
+        {{ item ? "Edit listing" : "Post furniture" }}
+      </h2>
+      <p class="mt-1 text-sm text-stone-500">
+        {{ item ? "Update the details or move the pin." : "Give something a second home." }}
+      </p>
+    </div>
+    <div class="label items-start">
+      Type
+      <KindPicker v-model="kind" label="Type" placeholder="Choose…" />
     </div>
     <label class="label">
       What is it?
@@ -103,13 +229,47 @@ async function submit() {
     <fieldset class="flex flex-col gap-2 rounded-2xl bg-stone-50 p-4 ring-1 ring-stone-200">
       <legend class="float-left mb-1 text-sm font-medium text-stone-700">Location</legend>
       <div class="flex gap-2">
-        <input
-          v-model="address"
-          class="field"
-          aria-label="Address"
-          placeholder="Street address"
-          @keydown.enter.prevent="findAddress"
-        />
+        <div class="relative flex-1">
+          <input
+            v-model="address"
+            class="field"
+            role="combobox"
+            aria-label="Address"
+            aria-autocomplete="list"
+            aria-controls="address-options"
+            :aria-expanded="suggestions.length > 0"
+            :aria-activedescendant="active >= 0 ? `address-option-${active}` : undefined"
+            autocomplete="off"
+            placeholder="Street address"
+            @input="suggest"
+            @blur="closeSuggestions"
+            @keydown.down.prevent="move(1)"
+            @keydown.up.prevent="move(-1)"
+            @keydown.esc="closeSuggestions"
+            @keydown.enter.prevent="findAddress"
+          />
+          <ul
+            v-if="suggestions.length"
+            id="address-options"
+            role="listbox"
+            class="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-xl bg-white text-sm shadow-lg ring-1 ring-stone-200"
+          >
+            <li
+              v-for="(s, i) in suggestions"
+              :id="`address-option-${i}`"
+              :key="i"
+              role="option"
+              :aria-selected="i === active"
+              class="cursor-pointer px-3 py-2"
+              :class="
+                i === active ? 'bg-orange-50 text-orange-700' : 'text-stone-700 hover:bg-stone-50'
+              "
+              @mousedown.prevent="pick(s)"
+            >
+              {{ s.label }}
+            </li>
+          </ul>
+        </div>
         <button type="button" class="btn-ghost" @click="findAddress">Find</button>
       </div>
       <p class="text-xs text-stone-500">
@@ -128,7 +288,7 @@ async function submit() {
     </p>
     <div class="flex gap-2">
       <button type="submit" class="btn flex-1" :disabled="busy">
-        {{ busy ? "Posting…" : "Post" }}
+        {{ busy ? "Saving…" : item ? "Save" : "Post" }}
       </button>
       <button type="button" class="btn-ghost" @click="emit('cancel')">Cancel</button>
     </div>

@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import ItemForm from "./components/ItemForm.vue";
+import KindPicker from "./components/KindPicker.vue";
 import MapView from "./components/MapView.vue";
-import type { Item, LatLng } from "./types";
+import { KIND_ICONS } from "./furniture";
+import { inMassachusetts, OUTSIDE_MA } from "./massachusetts";
+import type { Item, Kind, LatLng } from "./types";
 
 const base = import.meta.env.BASE_URL;
 const demo = import.meta.env.MODE === "demo";
@@ -11,11 +14,17 @@ const email = ref("");
 const items = ref<Item[]>([]);
 const selectedId = ref<number | null>(null);
 const hoveredId = ref<number | null>(null);
+const filter = ref<Kind | null>(null);
 const posting = ref(false);
+// The listing being edited while posting; null when posting a new one.
+const editing = ref<Item | null>(null);
 const pin = ref<LatLng | null>(null);
 const mapView = ref<InstanceType<typeof MapView>>();
 
 const selected = computed(() => items.value.find((i) => i.id === selectedId.value) ?? null);
+const shown = computed(() =>
+  filter.value ? items.value.filter((i) => i.kind === filter.value) : items.value,
+);
 const contactHref = computed(
   () =>
     selected.value &&
@@ -35,7 +44,9 @@ function select(id: number) {
 }
 
 function pick(pos: LatLng) {
-  if (posting.value) pin.value = pos;
+  if (!posting.value) return;
+  if (!inMassachusetts(pos)) return alert(OUTSIDE_MA);
+  pin.value = pos;
 }
 
 function locate(pos: LatLng) {
@@ -43,19 +54,26 @@ function locate(pos: LatLng) {
   mapView.value?.show(pos, 16);
 }
 
-function startPosting() {
+function startPosting(item: Item | null = null) {
   posting.value = true;
+  editing.value = item;
+  pin.value = item && { lat: item.lat, lng: item.lng };
   selectedId.value = null;
 }
 
 function stopPosting() {
   posting.value = false;
   pin.value = null;
+  selectedId.value = editing.value?.id ?? null;
+  editing.value = null;
 }
 
-function created(item: Item) {
+function saved(item: Item) {
+  const old = editing.value;
   stopPosting();
-  items.value = [item, ...items.value];
+  items.value = old
+    ? items.value.map((i) => (i.id === item.id ? item : i))
+    : [item, ...items.value];
   selectedId.value = item.id;
 }
 
@@ -77,25 +95,37 @@ async function remove(item: Item) {
         <img :src="`${base}logo.svg`" alt="" class="size-8 rounded-lg shadow-sm" />
         flea<span class="-ml-2 text-orange-600">·me</span>
       </h1>
-      <p class="hidden text-sm text-stone-500 md:block">Free furniture, near you.</p>
+      <p class="hidden text-sm text-stone-500 md:block">
+        Free furniture in Somerville · Cambridge · Medford
+      </p>
       <div class="ml-auto flex items-center gap-3">
         <span v-if="email" class="hidden text-sm text-stone-500 sm:inline">
           {{ email }}
           <template v-if="!demo">
             ·
-            <a class="font-medium text-stone-700 hover:text-orange-700" href="/cdn-cgi/access/logout"
+            <a
+              class="font-medium text-stone-700 hover:text-orange-700"
+              href="/cdn-cgi/access/logout"
               >Log out</a
             >
           </template>
         </span>
-        <button v-if="!posting" class="btn" @click="startPosting">+ Post furniture</button>
+        <button v-if="!posting" class="btn" @click="startPosting()">+ Post furniture</button>
       </div>
     </header>
     <main class="flex min-h-0 flex-1 flex-col md:flex-row">
       <aside
         class="order-2 min-h-0 flex-1 overflow-y-auto border-t border-stone-200 bg-white p-5 md:order-1 md:w-96 md:flex-none md:border-t-0 md:border-r"
       >
-        <ItemForm v-if="posting" :pin @locate="locate" @created="created" @cancel="stopPosting" />
+        <ItemForm
+          v-if="posting"
+          :key="editing?.id ?? 'new'"
+          :pin
+          :item="editing"
+          @locate="locate"
+          @saved="saved"
+          @cancel="stopPosting"
+        />
         <article v-else-if="selected" class="flex flex-col gap-4">
           <button
             class="self-start text-sm font-medium text-stone-500 hover:text-orange-700"
@@ -109,8 +139,25 @@ async function remove(item: Item) {
             :src="selected.photoUrl"
             :alt="selected.name"
           />
+          <div
+            v-else
+            class="grid aspect-4/3 w-full place-items-center rounded-2xl bg-stone-100 text-stone-400 ring-1 ring-stone-200"
+          >
+            <component
+              :is="KIND_ICONS[selected.kind]"
+              class="size-20"
+              :aria-label="selected.kind"
+            />
+          </div>
           <div>
-            <h2 class="text-2xl font-bold tracking-tight text-stone-900">{{ selected.name }}</h2>
+            <h2 class="flex items-center gap-2 text-2xl font-bold tracking-tight text-stone-900">
+              <component
+                :is="KIND_ICONS[selected.kind]"
+                class="size-7 shrink-0 text-orange-600"
+                :aria-label="selected.kind"
+              />
+              {{ selected.name }}
+            </h2>
             <p class="mt-1 text-xs text-stone-400">
               Posted {{ new Date(selected.createdAt).toLocaleDateString() }}
             </p>
@@ -121,12 +168,15 @@ async function remove(item: Item) {
           <div class="rounded-2xl bg-stone-50 p-4 ring-1 ring-stone-200">
             <template v-if="selected.mine">
               <p class="mb-3 text-sm text-stone-500">Your listing. Remove it once it's gone.</p>
-              <button
-                class="btn w-full bg-red-600 hover:bg-red-700 focus-visible:outline-red-600"
-                @click="remove(selected)"
-              >
-                Remove listing
-              </button>
+              <div class="flex gap-2">
+                <button class="btn-ghost flex-1" @click="startPosting(selected)">Edit</button>
+                <button
+                  class="btn flex-1 bg-red-600 hover:bg-red-700 focus-visible:outline-red-600"
+                  @click="remove(selected)"
+                >
+                  Remove
+                </button>
+              </div>
             </template>
             <template v-else>
               <p class="mb-3 text-sm text-stone-500">
@@ -137,17 +187,27 @@ async function remove(item: Item) {
           </div>
         </article>
         <template v-else>
-          <h2 class="mb-3 text-xs font-semibold tracking-wider text-stone-400 uppercase">
-            {{ items.length }} {{ items.length === 1 ? "item" : "items" }} up for grabs
-          </h2>
+          <div class="mb-3 flex items-center justify-between gap-3">
+            <h2 class="text-xs font-semibold tracking-wider text-stone-400 uppercase">
+              {{ shown.length }} {{ shown.length === 1 ? "item" : "items" }} up for grabs
+            </h2>
+            <KindPicker
+              v-model="filter"
+              label="Filter by type"
+              placeholder=""
+              any-label="All types"
+            />
+          </div>
           <div
-            v-if="!items.length"
+            v-if="!shown.length"
             class="rounded-2xl border-2 border-dashed border-stone-200 p-8 text-center text-sm text-stone-500"
           >
-            Nothing listed yet. Be the first!
+            {{
+              items.length ? "Nothing of that type right now." : "Nothing listed yet. Be the first!"
+            }}
           </div>
           <ul class="flex flex-col gap-2">
-            <li v-for="item in items" :key="item.id">
+            <li v-for="item in shown" :key="item.id">
               <button
                 class="group flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-orange-600"
                 :class="{ 'bg-stone-50': hoveredId === item.id }"
@@ -161,7 +221,12 @@ async function remove(item: Item) {
                   :src="item.photoUrl"
                   alt=""
                 />
-                <span v-else class="size-16 shrink-0 rounded-xl bg-stone-100 ring-1 ring-stone-200" />
+                <span
+                  v-else
+                  class="grid size-16 shrink-0 place-items-center rounded-xl bg-stone-100 text-stone-400 ring-1 ring-stone-200"
+                >
+                  <component :is="KIND_ICONS[item.kind]" class="size-7" />
+                </span>
                 <span class="min-w-0 flex-1">
                   <span
                     class="block truncate font-semibold text-stone-900 group-hover:text-orange-700"
@@ -185,7 +250,7 @@ async function remove(item: Item) {
         ref="mapView"
         class="order-1 h-[45dvh] md:order-2 md:h-auto md:flex-1"
         :class="{ picking: posting }"
-        :items
+        :items="shown"
         :selected-id="selectedId"
         :hovered-id="hoveredId"
         :pin
