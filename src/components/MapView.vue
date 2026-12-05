@@ -35,6 +35,8 @@ let ready = false;
 const loading = ref(true);
 const pinMarker = new Marker({ color: "#1c1917" });
 const tooltip = new Popup({ closeButton: false, closeOnClick: false, offset: 10 });
+let mapHoverId: number | null = null; // item under the cursor, so list hovers can be told apart
+let listTooltip = false; // tooltip currently belongs to a list hover
 
 // 48-gon approximating a circle of `meters` around `pos` (fine at these sizes).
 function circle(pos: LatLng, meters: number): Polygon {
@@ -117,18 +119,24 @@ onMounted(() => {
     drawItems();
   });
 
-  for (const layer of ITEM_LAYERS) {
-    map.on("mousemove", layer, (e) => {
-      map.getCanvas().style.cursor = "pointer";
-      tooltip.setLngLat(e.lngLat).setText(e.features![0]!.properties.name).addTo(map);
-      emit("hover", e.features![0]!.properties.id);
-    });
-    map.on("mouseleave", layer, () => {
-      map.getCanvas().style.cursor = "";
-      tooltip.remove();
-      emit("hover", null);
-    });
-  }
+  // Label whatever is under the cursor: an item if there is one, else the topmost named base-map feature.
+  map.on("mousemove", (e) => {
+    const features = map.queryRenderedFeatures(e.point);
+    const item = features.find((f) => f.source === "items");
+    const label = (item ?? features.find((f) => f.properties.name))?.properties.name;
+    map.getCanvas().style.cursor = item ? "pointer" : "";
+    if (label) tooltip.setLngLat(e.lngLat).setText(label).addTo(map);
+    else tooltip.remove();
+    mapHoverId = item ? item.properties.id : null;
+    listTooltip = false;
+    emit("hover", mapHoverId);
+  });
+  map.on("mouseout", () => {
+    map.getCanvas().style.cursor = "";
+    tooltip.remove();
+    mapHoverId = null;
+    emit("hover", null);
+  });
 
   map.on("click", (e) => {
     const [hit] = ready ? map.queryRenderedFeatures(e.point, { layers: ITEM_LAYERS }) : [];
@@ -148,6 +156,14 @@ watch(
     if (!ready) return;
     if (old != null) map.setFeatureState({ source: "items", id: old }, { hover: false });
     if (id != null) map.setFeatureState({ source: "items", id }, { hover: true });
+    const item = id !== mapHoverId && props.items.find((i) => i.id === id);
+    if (item) {
+      tooltip.setLngLat([item.lng, item.lat]).setText(item.name).addTo(map);
+      listTooltip = true;
+    } else if (listTooltip) {
+      tooltip.remove();
+      listTooltip = false;
+    }
   },
 );
 watch(() => props.pin, drawPin);
