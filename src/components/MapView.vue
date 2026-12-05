@@ -93,12 +93,16 @@ function drawPin() {
   else pinMarker.remove();
 }
 
+// Initial view, between Somerville and Medford, MA; the header logo flies back here.
+const HOME = { center: [-71.105, 42.405] as [number, number], zoom: 12.5 };
+
 onMounted(() => {
   map = new MapLibre({
     container: el.value!,
     style: "https://tiles.openfreemap.org/styles/liberty",
-    center: [-71.105, 42.405], // between Somerville and Medford, MA
-    zoom: 12.5,
+    center: HOME.center,
+    zoom: HOME.zoom,
+    minZoom: 9, // roughly eastern Massachusetts; further out isn't useful for local listings
     attributionControl: { compact: true },
   });
   map.addControl(new NavigationControl({ showCompass: false }), "top-right");
@@ -203,6 +207,9 @@ watch(() => props.pin, drawPin);
 defineExpose({
   show(pos: LatLng, zoom = Math.max(map.getZoom(), 14)) {
     map.flyTo({ center: [pos.lng, pos.lat], zoom });
+  },
+  reset() {
+    map.flyTo(HOME);
   },
 });
 </script>

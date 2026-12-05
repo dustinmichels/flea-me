@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { X } from "@lucide/vue";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import ItemForm from "./components/ItemForm.vue";
 import KindPicker from "./components/KindPicker.vue";
 import MapView from "./components/MapView.vue";
@@ -32,9 +32,29 @@ const contactHref = computed(
     `mailto:${selected.value.ownerEmail}?subject=${encodeURIComponent(`flea-me: ${selected.value.name}`)}`,
 );
 
+// The selected item lives in the URL as ?item=<id> so listings can be shared and back/forward work.
+// A query string, not a path, so the static GitHub Pages demo needs no SPA fallback.
+const itemFromUrl = () => Number(new URLSearchParams(location.search).get("item")) || null;
+
+function selectFromUrl() {
+  const id = itemFromUrl();
+  if (id && items.value.some((i) => i.id === id)) select(id);
+  else selectedId.value = null;
+}
+
+watch(selectedId, (id) => {
+  if (id === itemFromUrl()) return;
+  const url = new URL(location.href);
+  if (id) url.searchParams.set("item", String(id));
+  else url.searchParams.delete("item");
+  history.pushState(null, "", url);
+});
+
 onMounted(async () => {
+  addEventListener("popstate", selectFromUrl);
   email.value = (await (await fetch("/api/me")).json()).email;
   items.value = await (await fetch("/api/items")).json();
+  selectFromUrl();
 });
 
 function select(id: number) {
@@ -96,7 +116,7 @@ async function remove(item: Item) {
         <button
           type="button"
           class="group flex items-center gap-2 rounded-lg text-xl font-black tracking-tight text-stone-900 transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-orange-600 motion-safe:active:scale-90"
-          @click="filter = null"
+          @click="filter = null; selectedId = null; mapView?.reset()"
         >
           <img
             :src="`${base}logo.svg`"
@@ -139,7 +159,7 @@ async function remove(item: Item) {
         />
         <article v-else-if="selected" class="flex flex-col gap-4">
           <button
-            class="self-start text-sm font-medium text-stone-500 hover:text-orange-700"
+            class="-ml-3 self-start rounded-full px-4 py-2.5 text-base font-medium text-stone-600 hover:bg-orange-50 hover:text-orange-700 active:bg-orange-100"
             @click="selectedId = null"
           >
             ← All furniture
