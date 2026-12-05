@@ -5,7 +5,7 @@ export type Item = LatLng & {
   id: number;
   name: string;
   description: string;
-  photoUrl: string;
+  photoUrl: string | null;
   mine: boolean;
   ownerEmail: string;
   createdAt: string;

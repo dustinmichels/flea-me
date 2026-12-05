@@ -7,6 +7,7 @@ import type { Item, LatLng } from "./types";
 const email = ref("");
 const items = ref<Item[]>([]);
 const selectedId = ref<number | null>(null);
+const hoveredId = ref<number | null>(null);
 const posting = ref(false);
 const pin = ref<LatLng | null>(null);
 const mapView = ref<InstanceType<typeof MapView>>();
@@ -26,6 +27,7 @@ onMounted(async () => {
 function select(id: number) {
   if (posting.value) return;
   selectedId.value = id;
+  hoveredId.value = null; // the list unmounts without firing mouseleave
   if (selected.value) mapView.value?.show(selected.value);
 }
 
@@ -69,11 +71,7 @@ async function remove(item: Item) {
       class="z-10 flex items-center gap-3 border-b border-stone-200 bg-white/90 px-4 py-3 backdrop-blur sm:px-6"
     >
       <h1 class="flex items-center gap-2 text-xl font-black tracking-tight text-stone-900">
-        <span
-          class="grid size-8 place-items-center rounded-xl bg-orange-600 text-base text-white shadow-sm"
-          aria-hidden="true"
-          >🪑</span
-        >
+        <img src="/logo.svg" alt="" class="size-8 rounded-lg shadow-sm" />
         flea<span class="-ml-2 text-orange-600">·me</span>
       </h1>
       <p class="hidden text-sm text-stone-500 md:block">Free furniture, near you.</p>
@@ -100,6 +98,7 @@ async function remove(item: Item) {
             ← All furniture
           </button>
           <img
+            v-if="selected.photoUrl"
             class="aspect-4/3 w-full rounded-2xl object-cover shadow-sm ring-1 ring-stone-200"
             :src="selected.photoUrl"
             :alt="selected.name"
@@ -145,16 +144,22 @@ async function remove(item: Item) {
             <li v-for="item in items" :key="item.id">
               <button
                 class="group flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-orange-600"
+                :class="{ 'bg-stone-50': hoveredId === item.id }"
                 @click="select(item.id)"
+                @mouseenter="hoveredId = item.id"
+                @mouseleave="hoveredId = null"
               >
                 <img
+                  v-if="item.photoUrl"
                   class="size-16 shrink-0 rounded-xl object-cover ring-1 ring-stone-200"
                   :src="item.photoUrl"
                   alt=""
                 />
+                <span v-else class="size-16 shrink-0 rounded-xl bg-stone-100 ring-1 ring-stone-200" />
                 <span class="min-w-0 flex-1">
                   <span
                     class="block truncate font-semibold text-stone-900 group-hover:text-orange-700"
+                    :class="{ 'text-orange-700': hoveredId === item.id }"
                   >
                     {{ item.name }}
                   </span>
@@ -176,8 +181,10 @@ async function remove(item: Item) {
         :class="{ picking: posting }"
         :items
         :selected-id="selectedId"
+        :hovered-id="hoveredId"
         :pin
         @select="select"
+        @hover="hoveredId = $event"
         @pick="pick"
       />
     </main>

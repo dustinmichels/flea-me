@@ -15,6 +15,13 @@
       "when": 1796453033994,
       "tag": "0001_abnormal_earthquake",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796485602550,
+      "tag": "0002_optional_photo",
+      "breakpoints": true
     }
   ]
 }

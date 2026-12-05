@@ -51,7 +51,6 @@ async function findAddress() {
 async function submit() {
   error.value = "";
   if (!props.pin) return void (error.value = "Set a location: search an address or click the map.");
-  if (!photo.value) return void (error.value = "Add a photo.");
   busy.value = true;
   try {
     const form = new FormData();
@@ -59,7 +58,7 @@ async function submit() {
     form.set("description", description.value);
     form.set("lat", String(props.pin.lat));
     form.set("lng", String(props.pin.lng));
-    form.set("photo", await shrink(photo.value), "photo.jpg");
+    if (photo.value) form.set("photo", await shrink(photo.value), "photo.jpg");
     const res = await fetch("/api/items", { method: "POST", body: form });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error ?? "Upload failed");
@@ -93,11 +92,10 @@ async function submit() {
       ></textarea>
     </label>
     <label class="label">
-      Photo
+      Photo <span class="font-normal text-stone-400">(optional)</span>
       <input
         type="file"
         accept="image/*"
-        required
         class="text-sm text-stone-500 file:mr-3 file:rounded-full file:border-0 file:bg-orange-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-orange-700 hover:file:bg-orange-100"
         @change="photo = ($event.target as HTMLInputElement).files?.[0] ?? null"
       />

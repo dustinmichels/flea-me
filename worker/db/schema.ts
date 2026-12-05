@@ -6,8 +6,8 @@ export const items = sqliteTable("items", {
   name: text().notNull(),
   description: text().notNull().default(""),
   ownerEmail: text().notNull(),
-  // R2 key in the PHOTOS bucket.
-  photoKey: text().notNull(),
+  // R2 key in the PHOTOS bucket; null when posted without a photo.
+  photoKey: text(),
   // Exact location: only ever returned to the owner.
   lat: real().notNull(),
   lng: real().notNull(),

@@ -1,6 +1,0 @@
-# deps
-node_modules/
-
-# wrangler local state and local-only secrets
-.wrangler/
-.dev.vars

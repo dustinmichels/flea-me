@@ -5,17 +5,18 @@ is (address search or a pin on the map), and browse what others are giving away 
 Other people's listings show as a ~400 m area, not the exact spot; the owner sees the exact pin.
 "Contact seller" opens an email to the poster.
 
-Vue frontend (`web/`) + Hono API (`server/`), deployed as a single Cloudflare Worker:
+Vue frontend (`src/`) + Hono API (`worker/`) in one Vite project, deployed as a single Cloudflare
+Worker via `@cloudflare/vite-plugin`:
 
-- **Static site**: `web/dist`, served as Worker static assets (SPA fallback).
-- **API**: `/api/*`, handled by the Worker in `server/src/index.ts`.
-- **Database**: Cloudflare D1 (`flea-me`), accessed with Drizzle. Migrations live in `server/drizzle/`.
+- **Static site**: Vite's client build (`dist/client`), served as Worker static assets (SPA fallback).
+- **API**: `/api/*`, handled by the Worker in `worker/index.ts`.
+- **Database**: Cloudflare D1 (`flea-me`), accessed with Drizzle. Migrations live in `drizzle/`.
 - **Photos**: Cloudflare R2 bucket `flea-me-photos`, bound as `PHOTOS`, served at `/api/photos/:key`.
 - **Map**: MapLibre GL with OpenFreeMap vector tiles (OpenStreetMap data); address search uses OpenStreetMap Nominatim.
 - **Login**: Cloudflare Access (Zero Trust) sits in front of the site. The Worker also verifies
   the Access JWT on every `/api` request and exposes the user's email at `/api/me`.
 
-Config lives in `server/wrangler.jsonc`.
+Config lives in `wrangler.jsonc`.
 
 ## Already done
 
@@ -28,7 +29,7 @@ Config lives in `server/wrangler.jsonc`.
 
    ```sh
    bun install
-   (cd server && bunx wrangler r2 bucket create flea-me-photos)
+   bunx wrangler r2 bucket create flea-me-photos
    bun run db:migrate:remote   # 0001 drops and recreates the `items` table
    bun run deploy
    ```
@@ -54,7 +55,7 @@ Config lives in `server/wrangler.jsonc`.
 
 3. **Tell the Worker about Access**, then redeploy
 
-   In `server/wrangler.jsonc`:
+   In `wrangler.jsonc`:
 
    ```jsonc
    "vars": {
@@ -72,9 +73,9 @@ Config lives in `server/wrangler.jsonc`.
 ## Local development
 
 ```sh
-cp server/.dev.vars.example server/.dev.vars   # once; sets DEV_USER_EMAIL, which bypasses Access locally
-bun run db:migrate:local                       # once, and after each new migration
-bun run dev                                    # web on Vite's port, API on :3000 (wrangler dev, local D1)
+cp .dev.vars.example .dev.vars   # once; sets DEV_USER_EMAIL, which bypasses Access locally
+bun run db:migrate:local         # once, and after each new migration
+bun run dev                      # one Vite server: Vue app + Worker (workerd, local D1/R2)
 ```
 
 `DEV_USER_EMAIL` must only ever be in `.dev.vars` (gitignored). If it is set in production, it
@@ -83,11 +84,10 @@ disables login.
 ## Changing the schema
 
 ```sh
-# edit server/src/db/schema.ts
-bun run db:generate        # writes a new SQL file to server/drizzle/
+# edit worker/db/schema.ts
+bun run db:generate        # writes a new SQL file to drizzle/
 bun run db:migrate:local
 bun run db:migrate:remote  # before or together with the deploy that needs it
 ```
 
-After editing `server/wrangler.jsonc`, run `bun run --filter server types` to regenerate
-`server/worker-configuration.d.ts`.
+After editing `wrangler.jsonc`, run `bun run types` to regenerate `worker-configuration.d.ts`.

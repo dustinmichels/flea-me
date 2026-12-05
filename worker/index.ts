@@ -7,7 +7,7 @@ import { items } from "./db/schema";
 type Bindings = Env & { DEV_USER_EMAIL?: string };
 
 // Other users see a listing somewhere within this radius of the real spot. Keep in sync with
-// AREA_METERS in web/src/components/MapView.vue.
+// AREA_METERS in src/components/MapView.vue.
 const FUZZ_METERS = 400;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 // No SVG: it can carry script and is served from our own origin.
@@ -48,7 +48,7 @@ function toPublic(row: Row, email: string) {
     id: row.id,
     name: row.name,
     description: row.description,
-    photoUrl: `/api/photos/${row.photoKey}`,
+    photoUrl: row.photoKey && `/api/photos/${row.photoKey}`,
     lat: mine ? row.lat : row.approxLat,
     lng: mine ? row.lng : row.approxLng,
     mine,
@@ -96,14 +96,18 @@ app.post("/items", async (c) => {
   // Written so NaN fails too.
   if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180))
     return c.json({ error: "A valid location is required" }, 400);
-  if (!(photo instanceof File) || !PHOTO_TYPES.includes(photo.type))
-    return c.json({ error: "A JPEG, PNG or WebP photo is required" }, 400);
-  if (photo.size > MAX_PHOTO_BYTES) return c.json({ error: "Photo is too large (max 5 MB)" }, 400);
+  if (photo !== undefined && (!(photo instanceof File) || !PHOTO_TYPES.includes(photo.type)))
+    return c.json({ error: "Photo must be a JPEG, PNG or WebP image" }, 400);
+  if (photo instanceof File && photo.size > MAX_PHOTO_BYTES)
+    return c.json({ error: "Photo is too large (max 5 MB)" }, 400);
 
-  const photoKey = crypto.randomUUID();
-  await c.env.PHOTOS.put(photoKey, await photo.arrayBuffer(), {
-    httpMetadata: { contentType: photo.type },
-  });
+  let photoKey = null;
+  if (photo instanceof File) {
+    photoKey = crypto.randomUUID();
+    await c.env.PHOTOS.put(photoKey, await photo.arrayBuffer(), {
+      httpMetadata: { contentType: photo.type },
+    });
+  }
   const [row] = await getDb(c.env.DB)
     .insert(items)
     .values({
@@ -126,7 +130,7 @@ app.delete("/items/:id", async (c) => {
     .where(and(eq(items.id, id), eq(items.ownerEmail, c.get("email"))))
     .returning();
   if (!row) return c.json({ error: "not found" }, 404);
-  await c.env.PHOTOS.delete(row.photoKey);
+  if (row.photoKey) await c.env.PHOTOS.delete(row.photoKey);
   return c.body(null, 204);
 });
 
