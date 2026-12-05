@@ -6,12 +6,96 @@ import type { Item, Kind } from "./types";
 const KEY = "flea-me-demo-items";
 const EMAIL = "test@example.com";
 
-// Demo items saved before every item needed a type have none.
-const load = (): Item[] =>
-  JSON.parse(localStorage.getItem(KEY) ?? "[]").map((i: Item) => ({
-    ...i,
-    kind: i.kind ?? "other",
+// First visit (nothing stored yet) starts with neighbours' items scattered around Somerville and
+// Medford. Photos are hotlinked Wikimedia Commons thumbnails (CC0 / CC BY-SA).
+const commons = (path: string) => `https://upload.wikimedia.org/wikipedia/commons/thumb/${path}`;
+const seedItems: [string, string, Kind, string | null][] = [
+  [
+    "Oak dining table",
+    "Seats six, a few scratches on top. Leaves included. You carry.",
+    "table",
+    commons("2/2b/Dining_table_brown.jpg/500px-Dining_table_brown.jpg"),
+  ],
+  [
+    "Red drum shade floor lamp",
+    "Works great, just redecorating. Bulb included.",
+    "lamp",
+    commons(
+      "2/23/2026.11.15_Red_drum_shade_floor_lamp.jpg/500px-2026.11.15_Red_drum_shade_floor_lamp.jpg",
+    ),
+  ],
+  [
+    "Antique chest of drawers",
+    "Heavy! Drawers stick a little in summer. Bring a friend.",
+    "dresser",
+    commons(
+      "6/69/Chest_of_Drawers_MET_85J_ACF3111R7.jpg/500px-Chest_of_Drawers_MET_85J_ACF3111R7.jpg",
+    ),
+  ],
+  [
+    "Carved wooden armchair",
+    "Grandma's chair, needs a new seat cushion.",
+    "chair",
+    commons("9/99/Armchair_MET_DT8323.jpg/500px-Armchair_MET_DT8323.jpg"),
+  ],
+  [
+    "Microwave",
+    "Heats fine, turntable is a bit noisy. On the porch.",
+    "appliance",
+    commons("b/bb/Microwave_Oven.jpg/500px-Microwave_Oven.jpg"),
+  ],
+  [
+    "Kids' bike",
+    "Outgrown. Tires need air, otherwise good to go.",
+    "bike",
+    commons("0/02/Bicycle_reflections.jpg/500px-Bicycle_reflections.jpg"),
+  ],
+  [
+    "Tall bookcase",
+    "Five shelves, solid wood. Books not included.",
+    "shelf",
+    commons("d/dc/Bookcase_in_Olten.jpg/500px-Bookcase_in_Olten.jpg"),
+  ],
+  [
+    "Moroccan wall mirror",
+    "Ornate frame, about 2 ft across. Hanging wire attached.",
+    "mirror",
+    "https://upload.wikimedia.org/wikipedia/commons/b/bc/Moroccan_wall_mirror_simo.boualam_issamy.jpg",
+  ],
+  [
+    "Grey three-seat couch",
+    "No pets, no smoke. Cushion covers are washable. On the curb Saturday.",
+    "couch",
+    null,
+  ],
+  ["Twin bed frame", "Metal, disassembled, all the bolts are in a bag.", "bed", null],
+];
+const between = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
+const seed = (): Item[] =>
+  seedItems.map(([name, description, kind, photoUrl], i) => ({
+    id: i + 1,
+    name,
+    description,
+    kind,
+    lat: between(42.38, 42.43), // Somerville to Medford
+    lng: between(-71.13, -71.08),
+    photoUrl,
+    mine: false,
+    ownerEmail: `neighbour${i + 1}@example.com`,
+    createdAt: new Date(Date.now() - between(0, 7 * 86_400_000)).toISOString(),
   }));
+
+// Demo items saved before every item needed a type have none.
+const load = (): Item[] => {
+  const stored = localStorage.getItem(KEY);
+  if (stored === null) {
+    // Saved so the random spots stay put across reloads.
+    const items = seed();
+    save(items);
+    return items;
+  }
+  return JSON.parse(stored).map((i: Item) => ({ ...i, kind: i.kind ?? "other" }));
+};
 const save = (items: Item[]) => localStorage.setItem(KEY, JSON.stringify(items));
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 

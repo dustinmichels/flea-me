@@ -104,6 +104,8 @@ onMounted(() => {
   map.addControl(new NavigationControl({ showCompass: false }), "top-right");
 
   map.on("load", () => {
+    // MapLibre opens the compact attribution on first render; start it collapsed (the "i" button still expands it).
+    el.value!.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
     map.addSource("items", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     // Hover (from map or list) is feature-state so it restyles without re-setting the data.
     const active: ExpressionSpecification = [

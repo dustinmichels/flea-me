@@ -10,6 +10,7 @@ export type Kind =
   | "lamp"
   | "mirror"
   | "appliance"
+  | "bike"
   | "other";
 
 // Shape returned by /api/items. lat/lng are exact for your own items, approximate otherwise.

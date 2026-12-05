@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { X } from "@lucide/vue";
 import { computed, onMounted, ref } from "vue";
 import ItemForm from "./components/ItemForm.vue";
 import KindPicker from "./components/KindPicker.vue";
@@ -91,9 +92,15 @@ async function remove(item: Item) {
     <header
       class="z-10 flex items-center gap-3 border-b border-stone-200 bg-white/90 px-4 py-3 backdrop-blur sm:px-6"
     >
-      <h1 class="flex items-center gap-2 text-xl font-black tracking-tight text-stone-900">
-        <img :src="`${base}logo.svg`" alt="" class="size-8 rounded-lg shadow-sm" />
-        flea<span class="-ml-2 text-orange-600">·me</span>
+      <h1>
+        <button
+          type="button"
+          class="flex items-center gap-2 rounded-lg text-xl font-black tracking-tight text-stone-900 focus-visible:outline-2 focus-visible:outline-orange-600"
+          @click="filter = null"
+        >
+          <img :src="`${base}logo.svg`" alt="" class="size-8 rounded-lg shadow-sm" />
+          flea<span class="-ml-2 text-orange-600">·me</span>
+        </button>
       </h1>
       <p class="hidden text-sm text-stone-500 md:block">
         Free furniture in Somerville · Cambridge · Medford
@@ -142,6 +149,7 @@ async function remove(item: Item) {
           <div
             v-else
             class="grid aspect-4/3 w-full place-items-center rounded-2xl bg-stone-100 text-stone-400 ring-1 ring-stone-200"
+            :title="`Type: ${selected.kind}`"
           >
             <component
               :is="KIND_ICONS[selected.kind]"
@@ -151,13 +159,16 @@ async function remove(item: Item) {
           </div>
           <div>
             <h2 class="flex items-center gap-2 text-2xl font-bold tracking-tight text-stone-900">
-              <component
-                :is="KIND_ICONS[selected.kind]"
-                class="size-7 shrink-0 text-orange-600"
-                :aria-label="selected.kind"
-              />
+              <span class="shrink-0" :title="`Type: ${selected.kind}`">
+                <component
+                  :is="KIND_ICONS[selected.kind]"
+                  class="size-7 text-orange-600"
+                  :aria-label="selected.kind"
+                />
+              </span>
               {{ selected.name }}
             </h2>
+            <p class="mt-1 text-sm text-stone-600">Type: {{ selected.kind }}</p>
             <p class="mt-1 text-xs text-stone-400">
               Posted {{ new Date(selected.createdAt).toLocaleDateString() }}
             </p>
@@ -191,12 +202,24 @@ async function remove(item: Item) {
             <h2 class="text-xs font-semibold tracking-wider text-stone-400 uppercase">
               {{ shown.length }} {{ shown.length === 1 ? "item" : "items" }} up for grabs
             </h2>
-            <KindPicker
-              v-model="filter"
-              label="Filter by type"
-              placeholder=""
-              any-label="All types"
-            />
+            <div class="flex items-center gap-1">
+              <KindPicker
+                v-model="filter"
+                label="Filter by type"
+                placeholder=""
+                any-label="All types"
+              />
+              <button
+                v-if="filter"
+                type="button"
+                aria-label="Clear filter"
+                title="Clear filter"
+                class="rounded-full p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700 focus-visible:outline-2 focus-visible:outline-orange-600"
+                @click="filter = null"
+              >
+                <X class="size-4" />
+              </button>
+            </div>
           </div>
           <div
             v-if="!shown.length"

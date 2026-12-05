@@ -1,5 +1,6 @@
 import {
   Bed,
+  Bike,
   createLucideIcon,
   LampFloor,
   MirrorRectangular,
@@ -68,5 +69,6 @@ export const KIND_ICONS = {
   lamp: LampFloor,
   mirror: MirrorRectangular,
   appliance: Refrigerator,
+  bike: Bike,
   other: Package,
 } satisfies Record<Kind, unknown>;

@@ -11,6 +11,7 @@ export const KINDS = [
   "lamp",
   "mirror",
   "appliance",
+  "bike",
   "other",
 ] as const;
 
