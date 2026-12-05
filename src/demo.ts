@@ -51,7 +51,7 @@ const seedItems: [string, string, Kind, string | null][] = [
     "Kids' bike",
     "Outgrown. Tires need air, otherwise good to go.",
     "bike",
-    commons("0/02/Bicycle_reflections.jpg/500px-Bicycle_reflections.jpg"),
+    commons("a/a1/Kinderfahrrad.jpg/500px-Kinderfahrrad.jpg"),
   ],
   [
     "Tall bookcase",

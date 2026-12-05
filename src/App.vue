@@ -146,7 +146,7 @@ async function remove(item: Item) {
     </header>
     <main class="flex min-h-0 flex-1 flex-col md:flex-row">
       <aside
-        class="order-2 min-h-0 flex-1 overflow-y-auto border-t border-stone-200 bg-white p-5 md:order-1 md:w-96 md:flex-none md:border-t-0 md:border-r"
+        class="order-2 min-h-0 flex-1 overflow-y-auto border-t border-stone-200 bg-white p-5 md:order-1 md:w-md md:flex-none md:border-t-0 md:border-r"
       >
         <ItemForm
           v-if="posting"
