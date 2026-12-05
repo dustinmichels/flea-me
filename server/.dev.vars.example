@@ -1,0 +1,2 @@
+# Copy to .dev.vars for local dev. Bypasses Cloudflare Access and acts as this user.
+DEV_USER_EMAIL=you@example.com

@@ -1,0 +1,34 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "flea-me",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Access protects the workers.dev URL only; keep preview URLs off so nothing sits outside it.
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "../web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "flea-me",
+      "database_id": "2cbc3bda-5f3e-433e-8eee-22fe3fb2f615",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PHOTOS",
+      "bucket_name": "flea-me-photos"
+    }
+  ],
+  // Cloudflare Access (login). Fill in from Zero Trust → Access → Applications → flea-me.
+  // Left empty, every /api request is rejected (fails closed).
+  "vars": {
+    "TEAM_DOMAIN": "",
+    "POLICY_AUD": ""
+  }
+}

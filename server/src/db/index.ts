@@ -1,7 +1,4 @@
-import { drizzle } from 'drizzle-orm/bun-sqlite'
-import { migrate } from 'drizzle-orm/bun-sqlite/migrator'
+import { drizzle } from 'drizzle-orm/d1'
 import * as schema from './schema'
 
-export const db = drizzle(process.env.DB_FILE_NAME ?? 'sqlite.db', { schema })
-
-migrate(db, { migrationsFolder: `${import.meta.dir}/../../drizzle` })
+export const getDb = (d1: D1Database) => drizzle(d1, { schema })

@@ -5,6 +5,9 @@
   "scripts": {
     "dev": "bun run --filter '*' dev",
     "build": "bun run --filter web build",
-    "db:generate": "bun run --filter server db:generate"
+    "deploy": "bun run build && bun run --filter server deploy",
+    "db:generate": "bun run --filter server db:generate",
+    "db:migrate:local": "bun run --filter server db:migrate:local",
+    "db:migrate:remote": "bun run --filter server db:migrate:remote"
   }
 }
