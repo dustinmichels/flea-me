@@ -4,6 +4,9 @@ import ItemForm from "./components/ItemForm.vue";
 import MapView from "./components/MapView.vue";
 import type { Item, LatLng } from "./types";
 
+const base = import.meta.env.BASE_URL;
+const demo = import.meta.env.MODE === "demo";
+
 const email = ref("");
 const items = ref<Item[]>([]);
 const selectedId = ref<number | null>(null);
@@ -71,16 +74,19 @@ async function remove(item: Item) {
       class="z-10 flex items-center gap-3 border-b border-stone-200 bg-white/90 px-4 py-3 backdrop-blur sm:px-6"
     >
       <h1 class="flex items-center gap-2 text-xl font-black tracking-tight text-stone-900">
-        <img src="/logo.svg" alt="" class="size-8 rounded-lg shadow-sm" />
+        <img :src="`${base}logo.svg`" alt="" class="size-8 rounded-lg shadow-sm" />
         flea<span class="-ml-2 text-orange-600">·me</span>
       </h1>
       <p class="hidden text-sm text-stone-500 md:block">Free furniture, near you.</p>
       <div class="ml-auto flex items-center gap-3">
         <span v-if="email" class="hidden text-sm text-stone-500 sm:inline">
-          {{ email }} ·
-          <a class="font-medium text-stone-700 hover:text-orange-700" href="/cdn-cgi/access/logout"
-            >Log out</a
-          >
+          {{ email }}
+          <template v-if="!demo">
+            ·
+            <a class="font-medium text-stone-700 hover:text-orange-700" href="/cdn-cgi/access/logout"
+              >Log out</a
+            >
+          </template>
         </span>
         <button v-if="!posting" class="btn" @click="startPosting">+ Post furniture</button>
       </div>

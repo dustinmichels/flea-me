@@ -6,12 +6,13 @@ import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import vueDevTools from "vite-plugin-vue-devtools";
 
-// https://vite.dev/config/
-export default defineConfig({
-  plugins: [vue(), vueDevTools(), tailwindcss(), cloudflare()],
+// `--mode demo`: static build for GitHub Pages, no Worker; src/demo.ts fakes the API.
+export default defineConfig(({ mode }) => ({
+  base: mode === "demo" ? "/flea-me/" : "/",
+  plugins: [vue(), vueDevTools(), tailwindcss(), mode !== "demo" && cloudflare()],
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
-});
+}));

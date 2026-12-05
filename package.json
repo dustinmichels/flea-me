@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:demo": "vite --mode demo",
+    "build:demo": "vue-tsc --build && vite build --mode demo --outDir dist/demo",
     "build": "vue-tsc --build && vite build",
     "preview": "vite preview",
     "deploy": "bun run build && wrangler deploy",
