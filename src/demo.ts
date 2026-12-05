@@ -4,6 +4,9 @@
 import type { Item, Kind } from "./types";
 
 const KEY = "flea-me-demo-items";
+// Separate flag so browsers that saved items before seeding existed still get the samples once,
+// and deleting every sample doesn't bring them back.
+const SEEDED_KEY = "flea-me-demo-seeded";
 const EMAIL = "test@example.com";
 
 // First visit (nothing stored yet) starts with neighbours' items scattered around Somerville and
@@ -87,14 +90,17 @@ const seed = (): Item[] =>
 
 // Demo items saved before every item needed a type have none.
 const load = (): Item[] => {
-  const stored = localStorage.getItem(KEY);
-  if (stored === null) {
-    // Saved so the random spots stay put across reloads.
-    const items = seed();
+  const items: Item[] = JSON.parse(localStorage.getItem(KEY) ?? "[]").map((i: Item) => ({
+    ...i,
+    kind: i.kind ?? "other",
+  }));
+  if (localStorage.getItem(SEEDED_KEY) === null) {
+    // Saved so the random spots stay put across reloads. Seed ids 1–10 can't clash with Date.now() ids.
+    items.push(...seed());
     save(items);
-    return items;
+    localStorage.setItem(SEEDED_KEY, "1");
   }
-  return JSON.parse(stored).map((i: Item) => ({ ...i, kind: i.kind ?? "other" }));
+  return items;
 };
 const save = (items: Item[]) => localStorage.setItem(KEY, JSON.stringify(items));
 const json = (body: unknown, status = 200) => Response.json(body, { status });
