@@ -1,0 +1,19 @@
+@import "tailwindcss";
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-orange-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-stone-700 ring-1 ring-stone-300 transition ring-inset hover:bg-stone-50;
+  }
+  .field {
+    @apply w-full rounded-xl border-0 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm ring-1 ring-stone-300 ring-inset placeholder:text-stone-400 focus:ring-2 focus:ring-orange-500 focus:outline-none;
+  }
+  .label {
+    @apply flex flex-col gap-1.5 text-sm font-medium text-stone-700;
+  }
+}
+
+.picking .maplibregl-canvas-container {
+  cursor: crosshair;
+}

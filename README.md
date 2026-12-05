@@ -11,7 +11,7 @@ Vue frontend (`web/`) + Hono API (`server/`), deployed as a single Cloudflare Wo
 - **API**: `/api/*`, handled by the Worker in `server/src/index.ts`.
 - **Database**: Cloudflare D1 (`flea-me`), accessed with Drizzle. Migrations live in `server/drizzle/`.
 - **Photos**: Cloudflare R2 bucket `flea-me-photos`, bound as `PHOTOS`, served at `/api/photos/:key`.
-- **Map**: Leaflet with OpenStreetMap tiles; address search uses OpenStreetMap Nominatim.
+- **Map**: MapLibre GL with OpenFreeMap vector tiles (OpenStreetMap data); address search uses OpenStreetMap Nominatim.
 - **Login**: Cloudflare Access (Zero Trust) sits in front of the site. The Worker also verifies
   the Access JWT on every `/api` request and exposes the user's email at `/api/me`.
 

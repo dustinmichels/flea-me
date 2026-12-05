@@ -1,13 +1,20 @@
 {
   "name": "flea-me",
   "private": true,
-  "workspaces": ["web", "server"],
+  "workspaces": [
+    "web",
+    "server"
+  ],
   "scripts": {
     "dev": "bun run --filter '*' dev",
     "build": "bun run --filter web build",
     "deploy": "bun run build && bun run --filter server deploy",
     "db:generate": "bun run --filter server db:generate",
     "db:migrate:local": "bun run --filter server db:migrate:local",
-    "db:migrate:remote": "bun run --filter server db:migrate:remote"
+    "db:migrate:remote": "bun run --filter server db:migrate:remote",
+    "fmt": "oxfmt"
+  },
+  "devDependencies": {
+    "oxfmt": "^0.81.0"
   }
 }

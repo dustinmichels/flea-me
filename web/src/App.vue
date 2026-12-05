@@ -1,269 +1,185 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import ItemForm from './components/ItemForm.vue'
-import MapView from './components/MapView.vue'
-import type { Item, LatLng } from './types'
+import { computed, onMounted, ref } from "vue";
+import ItemForm from "./components/ItemForm.vue";
+import MapView from "./components/MapView.vue";
+import type { Item, LatLng } from "./types";
 
-const email = ref('')
-const items = ref<Item[]>([])
-const selectedId = ref<number | null>(null)
-const posting = ref(false)
-const pin = ref<LatLng | null>(null)
-const mapView = ref<InstanceType<typeof MapView>>()
+const email = ref("");
+const items = ref<Item[]>([]);
+const selectedId = ref<number | null>(null);
+const posting = ref(false);
+const pin = ref<LatLng | null>(null);
+const mapView = ref<InstanceType<typeof MapView>>();
 
-const selected = computed(() => items.value.find((i) => i.id === selectedId.value) ?? null)
+const selected = computed(() => items.value.find((i) => i.id === selectedId.value) ?? null);
 const contactHref = computed(
-  () => selected.value && `mailto:${selected.value.ownerEmail}?subject=${encodeURIComponent(`flea-me: ${selected.value.name}`)}`,
-)
+  () =>
+    selected.value &&
+    `mailto:${selected.value.ownerEmail}?subject=${encodeURIComponent(`flea-me: ${selected.value.name}`)}`,
+);
 
 onMounted(async () => {
-  email.value = (await (await fetch('/api/me')).json()).email
-  items.value = await (await fetch('/api/items')).json()
-})
+  email.value = (await (await fetch("/api/me")).json()).email;
+  items.value = await (await fetch("/api/items")).json();
+});
 
 function select(id: number) {
-  if (posting.value) return
-  selectedId.value = id
-  if (selected.value) mapView.value?.show(selected.value)
+  if (posting.value) return;
+  selectedId.value = id;
+  if (selected.value) mapView.value?.show(selected.value);
 }
 
 function pick(pos: LatLng) {
-  if (posting.value) pin.value = pos
+  if (posting.value) pin.value = pos;
 }
 
 function locate(pos: LatLng) {
-  pin.value = pos
-  mapView.value?.show(pos, 16)
+  pin.value = pos;
+  mapView.value?.show(pos, 16);
 }
 
 function startPosting() {
-  posting.value = true
-  selectedId.value = null
+  posting.value = true;
+  selectedId.value = null;
 }
 
 function stopPosting() {
-  posting.value = false
-  pin.value = null
+  posting.value = false;
+  pin.value = null;
 }
 
 function created(item: Item) {
-  stopPosting()
-  items.value = [item, ...items.value]
-  selectedId.value = item.id
+  stopPosting();
+  items.value = [item, ...items.value];
+  selectedId.value = item.id;
 }
 
 async function remove(item: Item) {
-  if (!confirm(`Remove "${item.name}"?`)) return
-  const res = await fetch(`/api/items/${item.id}`, { method: 'DELETE' })
-  if (!res.ok) return alert('Could not remove it. Try again.')
-  items.value = items.value.filter((i) => i.id !== item.id)
-  selectedId.value = null
+  if (!confirm(`Remove "${item.name}"?`)) return;
+  const res = await fetch(`/api/items/${item.id}`, { method: "DELETE" });
+  if (!res.ok) return alert("Could not remove it. Try again.");
+  items.value = items.value.filter((i) => i.id !== item.id);
+  selectedId.value = null;
 }
 </script>
 
 <template>
-  <header>
-    <h1>flea-me</h1>
-    <button v-if="!posting" @click="startPosting">Post furniture</button>
-    <span v-if="email" class="me">{{ email }} · <a href="/cdn-cgi/access/logout">Log out</a></span>
-  </header>
-  <main>
-    <MapView
-      ref="mapView"
-      :class="{ picking: posting }"
-      :items
-      :selected-id="selectedId"
-      :pin
-      @select="select"
-      @pick="pick"
-    />
-    <aside>
-      <ItemForm v-if="posting" :pin @locate="locate" @created="created" @cancel="stopPosting" />
-      <article v-else-if="selected" class="detail">
-        <button class="link" @click="selectedId = null">← All furniture</button>
-        <img :src="selected.photoUrl" :alt="selected.name" />
-        <h2>{{ selected.name }}</h2>
-        <p class="description">{{ selected.description }}</p>
-        <template v-if="selected.mine">
-          <p class="hint">Your listing. Remove it once it's gone.</p>
-          <button @click="remove(selected)">Remove listing</button>
-        </template>
+  <div class="flex h-dvh flex-col bg-stone-100 text-stone-800 antialiased">
+    <header
+      class="z-10 flex items-center gap-3 border-b border-stone-200 bg-white/90 px-4 py-3 backdrop-blur sm:px-6"
+    >
+      <h1 class="flex items-center gap-2 text-xl font-black tracking-tight text-stone-900">
+        <span
+          class="grid size-8 place-items-center rounded-xl bg-orange-600 text-base text-white shadow-sm"
+          aria-hidden="true"
+          >🪑</span
+        >
+        flea<span class="-ml-2 text-orange-600">·me</span>
+      </h1>
+      <p class="hidden text-sm text-stone-500 md:block">Free furniture, near you.</p>
+      <div class="ml-auto flex items-center gap-3">
+        <span v-if="email" class="hidden text-sm text-stone-500 sm:inline">
+          {{ email }} ·
+          <a class="font-medium text-stone-700 hover:text-orange-700" href="/cdn-cgi/access/logout"
+            >Log out</a
+          >
+        </span>
+        <button v-if="!posting" class="btn" @click="startPosting">+ Post furniture</button>
+      </div>
+    </header>
+    <main class="flex min-h-0 flex-1 flex-col md:flex-row">
+      <aside
+        class="order-2 min-h-0 flex-1 overflow-y-auto border-t border-stone-200 bg-white p-5 md:order-1 md:w-96 md:flex-none md:border-t-0 md:border-r"
+      >
+        <ItemForm v-if="posting" :pin @locate="locate" @created="created" @cancel="stopPosting" />
+        <article v-else-if="selected" class="flex flex-col gap-4">
+          <button
+            class="self-start text-sm font-medium text-stone-500 hover:text-orange-700"
+            @click="selectedId = null"
+          >
+            ← All furniture
+          </button>
+          <img
+            class="aspect-4/3 w-full rounded-2xl object-cover shadow-sm ring-1 ring-stone-200"
+            :src="selected.photoUrl"
+            :alt="selected.name"
+          />
+          <div>
+            <h2 class="text-2xl font-bold tracking-tight text-stone-900">{{ selected.name }}</h2>
+            <p class="mt-1 text-xs text-stone-400">
+              Posted {{ new Date(selected.createdAt).toLocaleDateString() }}
+            </p>
+          </div>
+          <p v-if="selected.description" class="whitespace-pre-wrap text-stone-700">
+            {{ selected.description }}
+          </p>
+          <div class="rounded-2xl bg-stone-50 p-4 ring-1 ring-stone-200">
+            <template v-if="selected.mine">
+              <p class="mb-3 text-sm text-stone-500">Your listing. Remove it once it's gone.</p>
+              <button
+                class="btn w-full bg-red-600 hover:bg-red-700 focus-visible:outline-red-600"
+                @click="remove(selected)"
+              >
+                Remove listing
+              </button>
+            </template>
+            <template v-else>
+              <p class="mb-3 text-sm text-stone-500">
+                The map shows an area of about 400 m; ask the seller for the address.
+              </p>
+              <a class="btn w-full" :href="contactHref!">Contact seller</a>
+            </template>
+          </div>
+        </article>
         <template v-else>
-          <p class="hint">The map shows an area of about 400 m; ask the seller for the address.</p>
-          <a class="button" :href="contactHref!">Contact seller</a>
+          <h2 class="mb-3 text-xs font-semibold tracking-wider text-stone-400 uppercase">
+            {{ items.length }} {{ items.length === 1 ? "item" : "items" }} up for grabs
+          </h2>
+          <div
+            v-if="!items.length"
+            class="rounded-2xl border-2 border-dashed border-stone-200 p-8 text-center text-sm text-stone-500"
+          >
+            Nothing listed yet. Be the first!
+          </div>
+          <ul class="flex flex-col gap-2">
+            <li v-for="item in items" :key="item.id">
+              <button
+                class="group flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-orange-600"
+                @click="select(item.id)"
+              >
+                <img
+                  class="size-16 shrink-0 rounded-xl object-cover ring-1 ring-stone-200"
+                  :src="item.photoUrl"
+                  alt=""
+                />
+                <span class="min-w-0 flex-1">
+                  <span
+                    class="block truncate font-semibold text-stone-900 group-hover:text-orange-700"
+                  >
+                    {{ item.name }}
+                  </span>
+                  <span class="block truncate text-sm text-stone-500">{{ item.description }}</span>
+                </span>
+                <span
+                  v-if="item.mine"
+                  class="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-800"
+                  >yours</span
+                >
+              </button>
+            </li>
+          </ul>
         </template>
-      </article>
-      <template v-else>
-        <p v-if="!items.length" class="hint">Nothing listed yet. Be the first!</p>
-        <ul class="list">
-          <li v-for="item in items" :key="item.id">
-            <button @click="select(item.id)">
-              <img :src="item.photoUrl" alt="" />
-              <span>{{ item.name }}</span>
-              <small v-if="item.mine">yours</small>
-            </button>
-          </li>
-        </ul>
-      </template>
-    </aside>
-  </main>
+      </aside>
+      <MapView
+        ref="mapView"
+        class="order-1 h-[45dvh] md:order-2 md:h-auto md:flex-1"
+        :class="{ picking: posting }"
+        :items
+        :selected-id="selectedId"
+        :pin
+        @select="select"
+        @pick="pick"
+      />
+    </main>
+  </div>
 </template>
-
-<style>
-* {
-  box-sizing: border-box;
-}
-html,
-body,
-#app {
-  height: 100%;
-  margin: 0;
-}
-body {
-  font-family: system-ui, sans-serif;
-  color: #1f2937;
-}
-#app {
-  display: flex;
-  flex-direction: column;
-}
-header {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.5rem 1rem;
-  border-bottom: 1px solid #e5e7eb;
-}
-header h1 {
-  font-size: 1.25rem;
-  margin: 0;
-}
-.me {
-  margin-left: auto;
-  font-size: 0.875rem;
-}
-main {
-  flex: 1;
-  display: flex;
-  min-height: 0;
-}
-.map {
-  flex: 1;
-}
-.map.picking {
-  cursor: crosshair;
-}
-aside {
-  width: 360px;
-  overflow-y: auto;
-  padding: 1rem;
-  border-left: 1px solid #e5e7eb;
-}
-@media (max-width: 700px) {
-  main {
-    flex-direction: column;
-  }
-  aside {
-    width: auto;
-    flex: 1;
-    border-left: 0;
-    border-top: 1px solid #e5e7eb;
-  }
-}
-button,
-.button {
-  font: inherit;
-  padding: 0.4rem 0.8rem;
-  border: 1px solid #2563eb;
-  border-radius: 6px;
-  background: #2563eb;
-  color: white;
-  cursor: pointer;
-  text-decoration: none;
-  display: inline-block;
-}
-button[type='button'],
-button.link {
-  background: white;
-  color: #2563eb;
-}
-button.link {
-  border: 0;
-  padding: 0;
-  margin-bottom: 0.5rem;
-}
-button:disabled {
-  opacity: 0.6;
-}
-.list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.list button {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  width: 100%;
-  padding: 0.5rem;
-  background: white;
-  color: inherit;
-  border: 0;
-  border-bottom: 1px solid #e5e7eb;
-  border-radius: 0;
-  text-align: left;
-}
-.list img {
-  width: 56px;
-  height: 56px;
-  object-fit: cover;
-  border-radius: 4px;
-}
-.list small {
-  margin-left: auto;
-  color: #6b7280;
-}
-.detail img {
-  width: 100%;
-  border-radius: 6px;
-}
-.description {
-  white-space: pre-wrap;
-}
-.hint {
-  font-size: 0.875rem;
-  color: #6b7280;
-}
-.error {
-  color: #b91c1c;
-}
-.item-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-.item-form h2 {
-  margin: 0;
-}
-.item-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-.item-form input,
-.item-form textarea {
-  font: inherit;
-  padding: 0.4rem;
-}
-.item-form fieldset {
-  border: 1px solid #e5e7eb;
-  border-radius: 6px;
-}
-.row {
-  display: flex;
-  gap: 0.5rem;
-}
-.row input {
-  flex: 1;
-}
-</style>
